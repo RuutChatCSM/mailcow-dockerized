@@ -50,6 +50,11 @@ postscreen_greet_wait = 3s
 postscreen_non_smtp_command_enable = no
 postscreen_pipelining_enable = no
 proxy_read_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_sasl_passwd_maps_transport_maps.cf,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_routes.cf,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_credentials.cf,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_suppressions.cf,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_ses_transactional.cf,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_ses_promotional.cf,
   proxy:mysql:/opt/postfix/conf/sql/mysql_mbr_access_maps.cf,
   proxy:mysql:/opt/postfix/conf/sql/mysql_tls_enforce_in_policy.cf,
   $sender_dependent_default_transport_maps,
@@ -89,7 +94,11 @@ smtpd_forbid_bare_newline = yes
 smtpd_hard_error_limit = ${stress?1}${stress:5}
 smtpd_helo_required = yes
 smtpd_proxy_timeout = 600s
-smtpd_recipient_restrictions = check_recipient_mx_access proxy:mysql:/opt/postfix/conf/sql/mysql_mbr_access_maps.cf,
+smtpd_restriction_classes = mailcow_relay
+mailcow_relay = check_recipient_access proxy:mysql:/opt/postfix/conf/sql/mysql_mta_suppressions.cf,
+  check_sasl_access proxy:mysql:/opt/postfix/conf/sql/mysql_mta_routes.cf
+smtpd_recipient_restrictions = check_sasl_access proxy:mysql:/opt/postfix/conf/sql/mysql_mta_credentials.cf,
+  check_recipient_mx_access proxy:mysql:/opt/postfix/conf/sql/mysql_mbr_access_maps.cf,
   permit_sasl_authenticated,
   permit_mynetworks,
   check_recipient_access proxy:mysql:/opt/postfix/conf/sql/mysql_tls_enforce_in_policy.cf,

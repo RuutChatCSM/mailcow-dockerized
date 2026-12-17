@@ -142,3 +142,22 @@ watchdog_discard    unix  -       -       n       -       -       discard
    -o syslog_facility=local7
    -o syslog_name=watchdog
 # end watchdog-specific
+
+# Mailcow relay streams selected by check_sasl_access. The FILTER nexthop is
+# supplied by mysql_mta_routes.cf, while each transport reads one SES stream.
+mta-ses-transactional unix - - n - - smtp
+  -o syslog_name=postfix/mta-ses-transactional
+  -o smtp_sasl_auth_enable=yes
+  -o smtp_sasl_password_maps=proxy:mysql:/opt/postfix/conf/sql/mysql_mta_ses_transactional.cf
+  -o smtp_sender_dependent_authentication=no
+  -o smtp_sasl_security_options=
+  -o smtp_tls_security_level=secure
+  -o smtp_tls_policy_maps=
+mta-ses-promotional unix - - n - - smtp
+  -o syslog_name=postfix/mta-ses-promotional
+  -o smtp_sasl_auth_enable=yes
+  -o smtp_sasl_password_maps=proxy:mysql:/opt/postfix/conf/sql/mysql_mta_ses_promotional.cf
+  -o smtp_sender_dependent_authentication=no
+  -o smtp_sasl_security_options=
+  -o smtp_tls_security_level=secure
+  -o smtp_tls_policy_maps=

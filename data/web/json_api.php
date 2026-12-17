@@ -1996,6 +1996,12 @@ if (isset($_GET['query'])) {
         case "rsetting":
           process_edit_return(rsettings('edit', array_merge(array('id' => $items), $attr)));
         break;
+        case "mta-relay-suppressions":
+          process_edit_return(mta_relay_suppressions('sync', array(
+            'domain' => $items,
+            'suppressions' => $attr['suppressions'] ?? null
+          )));
+        break;
         case "delimiter_action":
           process_edit_return(mailbox('edit', 'delimiter_action', array_merge(array('username' => $items), $attr)));
         break;

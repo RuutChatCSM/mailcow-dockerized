@@ -1,5 +1,5 @@
 # Version of the database schema
-x-db-version: &db_version DB_VERSION=16122026_1435
+x-db-version: &db_version DB_VERSION=17122026_1200
 
 services:
 
@@ -348,7 +348,11 @@ services:
             - dovecot
 
     postfix-mailcow:
-      image: ghcr.io/mailcow/postfix:3.10.13-2
+      image: ruut/mailcow-postfix:3.10.13-2-ruut1
+      build:
+        context: ./data/Dockerfiles/postfix
+        dockerfile: Dockerfile
+      pull_policy: build
       depends_on:
         mysql-mailcow:
           condition: service_started

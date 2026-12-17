@@ -11882,6 +11882,68 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/v1/edit/mta-relay-suppressions:
+    post:
+      tags:
+        - Routing
+      summary: Replace Mailcow relay recipient suppressions
+      operationId: syncMtaRelaySuppressions
+      description: >-
+        Replaces the complete suppression list for the Mailcow relay domain in
+        `items`. Suppressed recipients are rejected during SMTP relay
+        submission. Each entry requires recipient, reason, and source_id.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items:
+                  type: string
+                  description: Relay sender domain
+                attr:
+                  type: object
+                  properties:
+                    suppressions:
+                      type: array
+                      items:
+                        type: object
+                        properties:
+                          recipient:
+                            type: string
+                            format: email
+                          reason:
+                            type: string
+                            enum:
+                              - bounce
+                              - complaint
+                              - unsubscribe
+                              - manual
+                          source_id:
+                            type: string
+                        required:
+                          - recipient
+                          - reason
+                          - source_id
+                  required:
+                    - suppressions
+              required:
+                - items
+                - attr
+            example:
+              items: sender.example
+              attr:
+                suppressions:
+                  - recipient: bounce@example.net
+                    reason: bounce
+                    source_id: evt-1
+      responses:
+        "200":
+          $ref: "#/components/responses/WriteResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/v1/edit/transport:
     post:
       tags:

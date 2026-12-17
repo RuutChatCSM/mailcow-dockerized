@@ -187,6 +187,29 @@ function init_db_schema()
         ),
         "attr" => "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC"
       ),
+      "mta_relay_suppressions" => array(
+        "cols" => array(
+          "id" => "INT NOT NULL AUTO_INCREMENT",
+          "sender_domain" => "VARCHAR(255) NOT NULL",
+          "recipient" => "VARCHAR(320) NOT NULL",
+          "reason" => "VARCHAR(32) NOT NULL",
+          "source_id" => "VARCHAR(255) NOT NULL DEFAULT ''",
+          "created" => "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP",
+          "modified" => "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"
+        ),
+        "keys" => array(
+          "primary" => array(
+            "" => array("id")
+          ),
+          "unique" => array(
+            "domain_recipient" => array("sender_domain", "recipient")
+          ),
+          "key" => array(
+            "sender_domain" => array("sender_domain")
+          )
+        ),
+        "attr" => "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC"
+      ),
       "api" => array(
         "cols" => array(
           "id" => "INT NOT NULL AUTO_INCREMENT",
