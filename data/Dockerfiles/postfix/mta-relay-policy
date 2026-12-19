@@ -1,0 +1,111 @@
+#!/usr/bin/perl
+# Postfix policy service for Convert's relay logins (spawn(8), one process per smtpd connection).
+#
+# Refuses a recipient when the sending domain has suppressed it: Redis hash MTA_RELAY_SUPP:<sender domain>
+# maps recipient => "all" (bounces, complaints, manual blocks) or "promotional" (marketing unsubscribes,
+# which only stop promotional logins, relay-p-*). Mailcow's relay API keeps the hashes in step with
+# mta_relay_suppressions. If Redis cannot be reached the policy answers DUNNO, so mail is not held up.
+use strict;
+use warnings;
+use IO::Socket::INET;
+
+$| = 1;
+my $pass_file = '/opt/postfix/conf/mta_relay_redis.pass';
+my $redis;
+
+sub redis_password {
+  open(my $fh, '<', $pass_file) or return '';
+  local $/;
+  my $value = <$fh>;
+  close($fh);
+  return defined $value ? $value : '';
+}
+
+sub redis_connect {
+  my $sock = IO::Socket::INET->new(PeerAddr => 'redis-mailcow', PeerPort => 6379, Proto => 'tcp', Timeout => 3)
+    or return undef;
+  $sock->autoflush(1);
+  $redis = $sock;
+  my $password = redis_password();
+  if ($password ne '') {
+    my $reply = redis_command('AUTH', $password);
+    if (!defined $reply || $reply =~ /^-/) {
+      $redis = undef;
+      return undef;
+    }
+  }
+  return $redis;
+}
+
+sub read_line {
+  my $line = readline($redis);
+  return undef unless defined $line;
+  $line =~ s/\r?\n\z//;
+  return $line;
+}
+
+# Returns the reply: a string, undef for nil or failure, or "-ERR ..." for a Redis error.
+sub redis_command {
+  my @args = @_;
+  return undef unless $redis;
+  my $request = '*' . scalar(@args) . "\r\n";
+  { use bytes; $request .= '$' . length($_) . "\r\n" . $_ . "\r\n" for @args; }
+  print {$redis} $request or do { $redis = undef; return undef; };
+  my $line = read_line();
+  if (!defined $line) { $redis = undef; return undef; }
+  my ($kind, $rest) = (substr($line, 0, 1), substr($line, 1));
+  return $rest if $kind eq '+' || $kind eq ':';
+  return '-' . $rest if $kind eq '-';
+  if ($kind eq '$') {
+    return undef if $rest < 0;
+    my $data = '';
+    while (length($data) < $rest + 2) {
+      my $read = read($redis, my $chunk, $rest + 2 - length($data));
+      if (!$read) { $redis = undef; return undef; }
+      $data .= $chunk;
+    }
+    return substr($data, 0, $rest);
+  }
+  return undef;
+}
+
+sub lookup {
+  my ($domain, $recipient) = @_;
+  for my $attempt (1 .. 2) {
+    redis_connect() unless $redis;
+    return undef unless $redis;
+    my $value = redis_command('HGET', "MTA_RELAY_SUPP:$domain", $recipient);
+    return $value if defined $value && $value !~ /^-/;
+    return undef if $redis; # nil reply or Redis error: nothing to enforce
+  }
+  return undef;
+}
+
+sub decide {
+  my (%attr) = @_;
+  my $user = lc($attr{sasl_username} // '');
+  return 'DUNNO' unless $user =~ /^relay-([tp])-/;
+  my $stream = $1;
+  my $sender = lc($attr{sender} // '');
+  my $recipient = lc($attr{recipient} // '');
+  return 'DUNNO' unless $sender =~ /\@([^@]+)\z/ && $recipient ne '';
+  my $domain = $1;
+  my $scope = lookup($domain, $recipient);
+  return 'DUNNO' unless defined $scope;
+  return 'REJECT 5.7.1 Recipient is suppressed' if $scope eq 'all' || ($scope eq 'promotional' && $stream eq 'p');
+  return 'DUNNO';
+}
+
+my %attr;
+while (my $line = <STDIN>) {
+  $line =~ s/\r?\n\z//;
+  if ($line eq '') {
+    my $action = eval { decide(%attr) };
+    $action = 'DUNNO' unless defined $action;
+    print "action=$action\n\n";
+    %attr = ();
+    next;
+  }
+  my ($name, $value) = split(/=/, $line, 2);
+  $attr{$name} = $value if defined $name && defined $value;
+}

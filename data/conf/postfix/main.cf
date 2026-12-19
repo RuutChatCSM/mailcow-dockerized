@@ -50,6 +50,10 @@ postscreen_greet_wait = 3s
 postscreen_non_smtp_command_enable = no
 postscreen_pipelining_enable = no
 proxy_read_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_sasl_passwd_maps_transport_maps.cf,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_return_path.cf,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_bounce_domains.cf,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_bounce_recipients.cf,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_bounce_transport.cf,
   proxy:mysql:/opt/postfix/conf/sql/mysql_mta_routes.cf,
   proxy:mysql:/opt/postfix/conf/sql/mysql_mta_credentials.cf,
   proxy:mysql:/opt/postfix/conf/sql/mysql_mta_suppressions.cf,
@@ -78,8 +82,13 @@ proxy_read_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_sasl_passwd_maps_trans
   $smtpd_sender_login_maps,
   $smtp_sasl_password_maps
 queue_run_delay = 300s
-relay_domains = proxy:mysql:/opt/postfix/conf/sql/mysql_virtual_relay_domain_maps.cf
-relay_recipient_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_relay_recipient_maps.cf
+relay_domains = proxy:mysql:/opt/postfix/conf/sql/mysql_virtual_relay_domain_maps.cf,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_bounce_domains.cf
+relay_recipient_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_relay_recipient_maps.cf,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_bounce_recipients.cf
+# Convert relay: bounces for relayed mail come back to bounce@<bounce domain> (see mta_relay_return_paths)
+sender_canonical_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_mta_return_path.cf
+sender_canonical_classes = envelope_sender
 sender_dependent_default_transport_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_sender_dependent_default_transport_maps.cf
 smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt
 smtp_tls_cert_file = /etc/ssl/mail/cert.pem
@@ -95,7 +104,7 @@ smtpd_hard_error_limit = ${stress?1}${stress:5}
 smtpd_helo_required = yes
 smtpd_proxy_timeout = 600s
 smtpd_restriction_classes = mailcow_relay
-mailcow_relay = check_recipient_access proxy:mysql:/opt/postfix/conf/sql/mysql_mta_suppressions.cf,
+mailcow_relay = check_policy_service { unix:private/mta-relay-policy, default_action=DUNNO },
   check_sasl_access proxy:mysql:/opt/postfix/conf/sql/mysql_mta_routes.cf
 smtpd_recipient_restrictions = check_sasl_access proxy:mysql:/opt/postfix/conf/sql/mysql_mta_credentials.cf,
   check_recipient_mx_access proxy:mysql:/opt/postfix/conf/sql/mysql_mbr_access_maps.cf,
@@ -165,6 +174,7 @@ mail_name = Postcow
 # local_transport map catches local destinations and prevents routing local dests when the next map would route "*"
 # Use custom_transport.pcre for custom transports
 transport_maps = pcre:/opt/postfix/conf/custom_transport.pcre,
+  proxy:mysql:/opt/postfix/conf/sql/mysql_mta_bounce_transport.cf,
   pcre:/opt/postfix/conf/local_transport,
   proxy:mysql:/opt/postfix/conf/sql/mysql_relay_ne.cf,
   proxy:mysql:/opt/postfix/conf/sql/mysql_transport_maps.cf
@@ -181,3 +191,5 @@ lmtp_destination_recipient_limit=1
 
 # DO NOT EDIT ANYTHING BELOW #
 # Overrides #
+# Convert relay suppression policy: a spawned process serves many requests, so let it live
+mta-relay-policy_time_limit = 3600s

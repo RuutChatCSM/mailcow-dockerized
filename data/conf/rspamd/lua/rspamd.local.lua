@@ -1018,3 +1018,51 @@ rspamd_config:register_symbol({
   end,
   priority = 1
 })
+
+-- Convert relay: a second DKIM signature with Ruut's own feedback-loop domain on mail from relay logins
+-- (relay-t-*, relay-p-*), next to the customer domain's signature. Yahoo's Complaint Feedback Loop reports
+-- complaints by signing domain, so one enrollment for our domain covers every customer. Off until the Redis
+-- hash MTA_RELAY_FBL_DKIM holds domain, selector and key (the private key in PEM).
+rspamd_config:register_symbol({
+  name = 'RUUT_RELAY_FBL_DKIM',
+  type = 'idempotent',
+  callback = function(task)
+    local rspamd_logger = require "rspamd_logger"
+    local uname = task:get_user()
+    if not uname or not string.match(string.lower(uname), '^relay%-[tp]%-') then
+      return
+    end
+    local sign = rspamd_plugins.dkim and rspamd_plugins.dkim.sign
+    if not sign then
+      return
+    end
+    local redis_params = rspamd_parse_redis_server('dkim_signing')
+
+    local function fbl_key_cb(err, data)
+      if err or type(data) ~= 'table' then
+        return
+      end
+      local domain, selector, key = data[1], data[2], data[3]
+      if type(domain) ~= 'string' or type(selector) ~= 'string' or type(key) ~= 'string' then
+        return
+      end
+      local ok = sign(task, { domain = domain, selector = selector, rawkey = key })
+      if not ok then
+        rspamd_logger.infox(task, "relay feedback-loop DKIM signature failed for %s", domain)
+      end
+    end
+
+    local redis_ret = rspamd_redis_make_request(task,
+      redis_params, -- connect params
+      'MTA_RELAY_FBL_DKIM', -- hash key
+      false, -- is write
+      fbl_key_cb, -- callback
+      'HMGET', -- command
+      {'MTA_RELAY_FBL_DKIM', 'domain', 'selector', 'key'} -- arguments
+    )
+    if not redis_ret then
+      rspamd_logger.infox(rspamd_config, "cannot read relay feedback-loop DKIM key")
+    end
+  end,
+  priority = 10
+})

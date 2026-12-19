@@ -197,6 +197,9 @@ function init_db_schema()
           "dsn" => "VARCHAR(16)",
           "relay" => "VARCHAR(255)",
           "response" => "VARCHAR(500)",
+          "message_id" => "VARCHAR(255)",
+          "source" => "VARCHAR(16) NOT NULL DEFAULT 'log'",
+          "feedback_type" => "VARCHAR(32)",
           "logged_at" => "DATETIME NOT NULL",
           "created" => "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
         ),
@@ -220,6 +223,7 @@ function init_db_schema()
           "sender_domain" => "VARCHAR(255) NOT NULL",
           "recipient" => "VARCHAR(320) NOT NULL",
           "reason" => "VARCHAR(32) NOT NULL",
+          "stream" => "VARCHAR(16) NOT NULL DEFAULT 'all'",
           "source_id" => "VARCHAR(255) NOT NULL DEFAULT ''",
           "created" => "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP",
           "modified" => "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"
@@ -229,10 +233,30 @@ function init_db_schema()
             "" => array("id")
           ),
           "unique" => array(
-            "domain_recipient" => array("sender_domain", "recipient")
+            "domain_recipient" => array("sender_domain", "recipient", "stream")
           ),
           "key" => array(
             "sender_domain" => array("sender_domain")
+          )
+        ),
+        "attr" => "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC"
+      ),
+      "mta_relay_return_paths" => array(
+        "cols" => array(
+          "id" => "INT NOT NULL AUTO_INCREMENT",
+          "sender_domain" => "VARCHAR(255)",
+          "bounce_domain" => "VARCHAR(255) NOT NULL",
+          "active" => "TINYINT(1) NOT NULL DEFAULT '1'",
+          "created" => "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP",
+          "modified" => "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"
+        ),
+        "keys" => array(
+          "primary" => array(
+            "" => array("id")
+          ),
+          "unique" => array(
+            "sender_domain" => array("sender_domain"),
+            "bounce_domain" => array("bounce_domain")
           )
         ),
         "attr" => "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC"

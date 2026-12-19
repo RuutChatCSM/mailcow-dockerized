@@ -161,3 +161,8 @@ mta-ses-promotional unix - - n - - smtp
   -o smtp_sasl_security_options=
   -o smtp_tls_security_level=secure
   -o smtp_tls_policy_maps=
+# Convert relay: bounce and complaint reports for relayed mail, and the per-sender suppression policy
+mta-relay-feedback unix -       n       n       -       -       pipe
+  flags=R user=nobody argv=/usr/local/bin/mta-relay-feedback
+mta-relay-policy unix   -       n       n       -       0       spawn
+  user=nobody argv=/usr/bin/perl /usr/local/bin/mta-relay-policy

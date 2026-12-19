@@ -6243,6 +6243,33 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/v1/delete/mta-relay-return-paths:
+    post:
+      tags:
+        - Routing
+      summary: Delete a Mailcow relay return path
+      operationId: deleteMtaRelayReturnPath
+      description: >-
+        Deletes the return path of a relay sender domain, given either the
+        sender domain or its bounce domain. Relayed mail from that domain keeps
+        its own envelope sender again.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: array
+              description: Sender domain or bounce domain (a single value works too)
+              items:
+                type: string
+            example:
+              - shop.example
+      responses:
+        "200":
+          $ref: "#/components/responses/WriteResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/v1/delete/mailbox/tag/{mailbox}:
     post:
       tags:
@@ -11921,6 +11948,15 @@ paths:
                               - manual
                           source_id:
                             type: string
+                          stream:
+                            type: string
+                            description: >-
+                              `all` blocks every relay login of the domain,
+                              `promotional` only its promotional logins
+                            enum:
+                              - all
+                              - promotional
+                            default: all
                         required:
                           - recipient
                           - reason
@@ -11937,6 +11973,54 @@ paths:
                   - recipient: bounce@example.net
                     reason: bounce
                     source_id: evt-1
+      responses:
+        "200":
+          $ref: "#/components/responses/WriteResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/edit/mta-relay-return-paths:
+    post:
+      tags:
+        - Routing
+      summary: Set a Mailcow relay return path
+      operationId: setMtaRelayReturnPath
+      description: >-
+        Gives a relay sender domain (`items`) its own bounce domain: relayed
+        mail from it leaves with envelope sender `bounce@<bounce_domain>`, and
+        bounce and complaint reports that arrive for the bounce domain are
+        recorded in the relay delivery results. Leave `items` empty for a
+        feedback-loop domain that only receives reports. The bounce domain must
+        not be a Mailcow mail domain.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                items:
+                  type: string
+                  description: Relay sender domain, or empty
+                attr:
+                  type: object
+                  properties:
+                    bounce_domain:
+                      type: string
+                    active:
+                      type: integer
+                      enum:
+                        - 0
+                        - 1
+                      default: 1
+                  required:
+                    - bounce_domain
+              required:
+                - attr
+            example:
+              items: shop.example
+              attr:
+                bounce_domain: rm-bounce.shop.example
       responses:
         "200":
           $ref: "#/components/responses/WriteResult"
@@ -13508,9 +13592,10 @@ paths:
       summary: Get Mailcow relay delivery results
       description: >-
         Returns final delivery results (sent, bounced, expired) of messages
-        submitted by SASL relay logins, one entry per recipient, with `id`
-        greater than `after_id`, oldest first. Used to bill and suppress relay
-        mail; entries are kept for 30 days.
+        submitted by SASL relay logins, and bounce and complaint reports that
+        came back for them (`source` feedback), one entry per recipient, with
+        `id` greater than `after_id`, oldest first. Used to bill and suppress
+        relay mail; entries are kept for 30 days.
       operationId: getMtaRelayDeliveries
       tags:
         - Routing
@@ -13556,12 +13641,32 @@ paths:
                         - sent
                         - bounced
                         - expired
+                        - complained
                     dsn:
+                      type: string
+                      nullable: true
+                    relay:
                       type: string
                       nullable: true
                     response:
                       type: string
                       nullable: true
+                    message_id:
+                      type: string
+                      nullable: true
+                      description: Message-ID header of the relayed message
+                    source:
+                      type: string
+                      enum:
+                        - log
+                        - feedback
+                      description: >-
+                        `log` for Postfix's own delivery result, `feedback`
+                        for a bounce or complaint report that came back later
+                    feedback_type:
+                      type: string
+                      nullable: true
+                      description: ARF feedback type of a complaint, such as abuse
                     logged_at:
                       type: string
                       format: date-time
@@ -13574,6 +13679,38 @@ paths:
                   dsn: 2.0.0
                   response: 250 Ok 0100018c
                   logged_at: "2026-12-19T10:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /api/v1/get/mta-relay-return-paths:
+    get:
+      summary: Get Mailcow relay return paths
+      description: Lists the bounce domains of relay sender domains.
+      operationId: getMtaRelayReturnPaths
+      tags:
+        - Routing
+      responses:
+        "200":
+          description: Return paths
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    sender_domain:
+                      type: string
+                      nullable: true
+                    bounce_domain:
+                      type: string
+                    active:
+                      type: integer
+              example:
+                - sender_domain: shop.example
+                  bounce_domain: rm-bounce.shop.example
+                  active: 1
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":

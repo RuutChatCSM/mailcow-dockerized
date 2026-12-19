@@ -777,6 +777,18 @@ if (isset($_GET['query'])) {
             }
           break;
 
+          case "mta-relay-return-paths":
+            // /api/v1/get/mta-relay-return-paths: bounce domains for relayed mail
+            $return_paths = mta_relay_return_path_list();
+            if ($return_paths === false) {
+              http_response_code(403);
+              echo json_encode(array('type' => 'error', 'msg' => 'access_denied'));
+            }
+            else {
+              process_get_return($return_paths, false);
+            }
+          break;
+
           case "mta-relay-deliveries":
             // /api/v1/get/mta-relay-deliveries/{after_id}/{limit}: relay delivery results, oldest first
             $deliveries = mta_relay_deliveries($object ?? 0, $extra ?? 500);
@@ -1806,6 +1818,11 @@ if (isset($_GET['query'])) {
         case "transport":
           process_delete_return(transport('delete', array('id' => $items)));
         break;
+        case "mta-relay-return-paths":
+          process_delete_return(mta_relay_return_paths('delete', array(
+            'domain' => is_array($items) ? ($items[0] ?? '') : $items
+          )));
+        break;
         case "rsetting":
           process_delete_return(rsettings('delete', array('id' => $items)));
         break;
@@ -2008,9 +2025,18 @@ if (isset($_GET['query'])) {
           process_edit_return(rsettings('edit', array_merge(array('id' => $items), $attr)));
         break;
         case "mta-relay-suppressions":
+          // JSON requests arrive with items as a list: ["shop.example"]
           process_edit_return(mta_relay_suppressions('sync', array(
-            'domain' => $items,
+            'domain' => is_array($items) ? ($items[0] ?? '') : $items,
             'suppressions' => $attr['suppressions'] ?? null
+          )));
+        break;
+        case "mta-relay-return-paths":
+          // items: the customer domain, or empty for a feedback-loop-only bounce domain
+          process_edit_return(mta_relay_return_paths('set', array(
+            'domain' => is_array($items) ? ($items[0] ?? '') : $items,
+            'bounce_domain' => $attr['bounce_domain'] ?? '',
+            'active' => $attr['active'] ?? '1'
           )));
         break;
         case "delimiter_action":

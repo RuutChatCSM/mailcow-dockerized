@@ -1,6 +1,7 @@
 <?php
 
-// Every minute: move relay delivery results from Redis (MTA_RELAY_MAILLOG) into mta_relay_deliveries,
+// Every minute: move relay delivery results (MTA_RELAY_MAILLOG) and bounce/complaint reports
+// (MTA_RELAY_FEEDBACK) from Redis into mta_relay_deliveries,
 // which Ruut Mail reads through GET /api/v1/get/mta-relay-deliveries/{after_id}/{limit}.
 
 require_once(__DIR__ . '/../web/inc/vars.inc.php');
@@ -52,10 +53,17 @@ if ($lock === false || !flock($lock, LOCK_EX | LOCK_NB)) {
 }
 
 $ingester = new \Mailcow\MtaRelay\DeliveryIngester($pdo, $redis);
+$feedback = new \Mailcow\MtaRelay\FeedbackIngester($pdo, $redis);
 try {
+  // Log lines first, so a report about a message is never read before the message's own Message-ID
   $recorded = $ingester->run();
+  $recorded += $feedback->run();
   if ((int)date('i') === 0) {
     $ingester->prune();
+  }
+  // Rebuild the Redis copy of relay suppressions daily, and whenever Redis has lost it
+  if (!$redis->exists(\Mailcow\MtaRelay\SuppressionMirror::BUILT_KEY)) {
+    \Mailcow\MtaRelay\SuppressionMirror::rebuildAll($pdo, $redis);
   }
   if ($recorded > 0) {
     logMsg("info", "Recorded " . $recorded . " relay delivery results");

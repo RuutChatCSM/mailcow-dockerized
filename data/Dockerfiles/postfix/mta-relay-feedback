@@ -1,0 +1,14 @@
+#!/bin/bash
+# Postfix pipe for Convert's relay return paths and feedback loops.
+# Hands each bounce or complaint report to Redis; php-fpm's mta-relay-deliveries cron parses and records it.
+# Exit 75 (EX_TEMPFAIL) makes Postfix keep the message and try again later.
+PASS_FILE=/opt/postfix/conf/mta_relay_redis.pass
+MAX_BYTES=10485760
+
+FILE=$(mktemp /tmp/mta-relay-feedback.XXXXXX) || exit 75
+trap 'rm -f "$FILE"' EXIT
+head -c "$MAX_BYTES" > "$FILE" || exit 75
+
+REDISCLI_AUTH="$(cat "$PASS_FILE" 2>/dev/null)" \
+  redis-cli --no-auth-warning -h redis-mailcow -p 6379 -x LPUSH MTA_RELAY_FEEDBACK < "$FILE" > /dev/null || exit 75
+exit 0

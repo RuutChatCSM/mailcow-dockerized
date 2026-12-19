@@ -13,6 +13,7 @@ namespace Mailcow\MtaRelay;
  *  - a delivery attempt or result for one recipient (smtp/lmtp/error/discard and the relay transports):
  *    `4Xyz...: to=<a@b.example>, relay=..., delay=1, delays=..., dsn=2.0.0, status=sent (250 Ok ...)`
  *  - qmgr giving up on a message: `4Xyz...: from=<s@d.example>, status=expired, returned to sender`
+ *  - cleanup recording the Message-ID header: `4Xyz...: message-id=<abc@d.example>`
  *
  * Anything else returns null.
  */
@@ -30,6 +31,11 @@ final class DeliveryLogParser
         if (str_ends_with($program, '/smtpd')
             && preg_match('/^' . self::QUEUE_ID . ': client=.*\bsasl_username=([^,\s]+)/', $message, $m)) {
             return ['type' => 'sasl', 'queue_id' => $m[1], 'username' => strtolower($m[2])];
+        }
+
+        if (str_ends_with($program, '/cleanup')
+            && preg_match('/^' . self::QUEUE_ID . ': message-id=<?([^<>\s]+)>?/', $message, $m)) {
+            return ['type' => 'message_id', 'queue_id' => $m[1], 'message_id' => $m[2]];
         }
 
         if (str_ends_with($program, '/qmgr')

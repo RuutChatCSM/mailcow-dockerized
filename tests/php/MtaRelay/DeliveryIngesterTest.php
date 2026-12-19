@@ -70,8 +70,34 @@ final class FakeRedis
 
     public function del(string $key): int
     {
-        unset($this->sets[$key], $this->keys[$key]);
+        unset($this->sets[$key], $this->keys[$key], $this->hashes[$key]);
         return 1;
+    }
+
+    public array $hashes = [];
+
+    public function lTrim(string $key, int $start, int $stop): bool
+    {
+        $this->lists[$key] = array_slice($this->lists[$key] ?? [], $start, $stop - $start + 1);
+        return true;
+    }
+
+    public function hMSet(string $key, array $values): bool
+    {
+        $this->hashes[$key] = array_merge($this->hashes[$key] ?? [], $values);
+        return true;
+    }
+
+    public function rename(string $from, string $to): bool
+    {
+        $this->hashes[$to] = $this->hashes[$from] ?? [];
+        unset($this->hashes[$from]);
+        return true;
+    }
+
+    public function exists(string $key): int
+    {
+        return isset($this->keys[$key]) || isset($this->hashes[$key]) ? 1 : 0;
     }
 }
 
@@ -87,7 +113,8 @@ class DeliveryIngesterTest extends TestCase
         $this->pdo = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
         $this->pdo->exec('CREATE TABLE mta_relay_deliveries (id INTEGER PRIMARY KEY AUTOINCREMENT,
             queue_id TEXT NOT NULL, sasl_username TEXT NOT NULL, recipient TEXT NOT NULL, status TEXT NOT NULL,
-            dsn TEXT, relay TEXT, response TEXT, logged_at TEXT NOT NULL, UNIQUE (queue_id, recipient, status))');
+            dsn TEXT, relay TEXT, response TEXT, message_id TEXT, source TEXT NOT NULL DEFAULT \'log\',
+            feedback_type TEXT, logged_at TEXT NOT NULL, UNIQUE (queue_id, recipient, status))');
         $this->redis = new FakeRedis();
         $this->redis->lists[DeliveryIngester::LIST] = [];
     }
@@ -133,8 +160,13 @@ class DeliveryIngesterTest extends TestCase
         $this->assertNull(DeliveryLogParser::parse('postfix/smtpd', 'connect from unknown[198.51.100.1]'));
         $this->assertNull(DeliveryLogParser::parse('postfix/smtpd',
             'NOQUEUE: reject: RCPT from x[1.2.3.4]: 554 5.7.1 <a@b.example>: Recipient address rejected; to=<a@b.example>'));
-        $this->assertNull(DeliveryLogParser::parse('postfix/cleanup', '4bH9xQ1vVzz4wC5: message-id=<x@y>'));
         $this->assertNull(DeliveryLogParser::parse('postfix/smtp', 'garbage'));
+    }
+
+    public function testParsesTheMessageIdThatCleanupLogs(): void
+    {
+        $this->assertSame(['type' => 'message_id', 'queue_id' => '4bH9xQ1vVzz4wC5', 'message_id' => 'x@y'],
+            DeliveryLogParser::parse('postfix/cleanup', '4bH9xQ1vVzz4wC5: message-id=<x@y>'));
     }
 
     public function testRecordsFinalResultsForRelayLoginsOnly(): void

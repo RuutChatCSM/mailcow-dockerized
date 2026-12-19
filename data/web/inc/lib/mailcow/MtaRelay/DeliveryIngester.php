@@ -19,6 +19,10 @@ final class DeliveryIngester
     public const LIST = 'MTA_RELAY_MAILLOG';
     private const QUEUE_KEY = 'MTA_RELAY_Q:';
     private const DEFERRED_KEY = 'MTA_RELAY_DEFERRED:';
+    private const MESSAGE_ID_KEY = 'MTA_RELAY_MID_Q:';
+    /** Message-ID → {queue_id, username}, so late bounce and complaint reports find their sender */
+    public const MESSAGE_KEY = 'MTA_RELAY_MSGID:';
+    public const MESSAGE_TTL = 2592000; // 30 days: complaints can arrive weeks after delivery
     private const TTL = 604800; // 7 days, Postfix's default maximal_queue_lifetime is 5
     public const RETENTION_DAYS = 30;
 
@@ -77,6 +81,14 @@ final class DeliveryIngester
             return 0; // not submitted by a relay login
         }
 
+        if ($parsed['type'] === 'message_id') {
+            $messageId = mb_substr($parsed['message_id'], 0, 255);
+            $this->redis->setEx(self::MESSAGE_ID_KEY . $queueId, self::TTL, $messageId);
+            $this->redis->setEx(self::MESSAGE_KEY . strtolower($messageId), self::MESSAGE_TTL,
+                (string)json_encode(['queue_id' => $queueId, 'username' => $username]));
+            return 0;
+        }
+
         if ($parsed['type'] === 'expired') {
             $recorded = 0;
             foreach ((array)$this->redis->sMembers(self::DEFERRED_KEY . $queueId) as $recipient) {
@@ -101,19 +113,47 @@ final class DeliveryIngester
     private function insert(string $queueId, string $username, string $recipient, string $status, ?string $dsn,
         ?string $relay, ?string $response, string $loggedAt): int
     {
-        $ignore = $this->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'INSERT OR IGNORE' : 'INSERT IGNORE';
-        $stmt = $this->pdo->prepare("$ignore INTO `mta_relay_deliveries`
-          (`queue_id`, `sasl_username`, `recipient`, `status`, `dsn`, `relay`, `response`, `logged_at`)
-          VALUES (:queue_id, :username, :recipient, :status, :dsn, :relay, :response, :logged_at)");
+        $messageId = $this->redis->get(self::MESSAGE_ID_KEY . $queueId);
+        return self::record($this->pdo, [
+            'queue_id' => $queueId,
+            'username' => $username,
+            'recipient' => $recipient,
+            'status' => $status,
+            'dsn' => $dsn,
+            'relay' => $relay,
+            'response' => $response,
+            'message_id' => is_string($messageId) && $messageId !== '' ? $messageId : null,
+            'source' => 'log',
+            'feedback_type' => null,
+            'logged_at' => $loggedAt,
+        ]);
+    }
+
+    /**
+     * One result row; repeats of the same (queue_id, recipient, status) are ignored.
+     *
+     * @param array<string, string|null> $row
+     */
+    public static function record(PDO $pdo, array $row): int
+    {
+        $ignore = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'INSERT OR IGNORE' : 'INSERT IGNORE';
+        $stmt = $pdo->prepare("$ignore INTO `mta_relay_deliveries`
+          (`queue_id`, `sasl_username`, `recipient`, `status`, `dsn`, `relay`, `response`, `message_id`, `source`,
+           `feedback_type`, `logged_at`)
+          VALUES (:queue_id, :username, :recipient, :status, :dsn, :relay, :response, :message_id, :source,
+           :feedback_type, :logged_at)");
         $stmt->execute([
-            ':queue_id' => $queueId,
-            ':username' => mb_substr($username, 0, 255),
-            ':recipient' => mb_substr($recipient, 0, 320),
-            ':status' => $status,
-            ':dsn' => $dsn,
-            ':relay' => $relay === null ? null : mb_substr($relay, 0, 255),
-            ':response' => $response,
-            ':logged_at' => $loggedAt,
+            ':queue_id' => $row['queue_id'],
+            ':username' => mb_substr((string)$row['username'], 0, 255),
+            ':recipient' => mb_substr((string)$row['recipient'], 0, 320),
+            ':status' => $row['status'],
+            ':dsn' => $row['dsn'],
+            ':relay' => $row['relay'] === null ? null : mb_substr((string)$row['relay'], 0, 255),
+            ':response' => $row['response'] === null ? null : mb_substr((string)$row['response'], 0, 500),
+            ':message_id' => $row['message_id'] === null ? null : mb_substr((string)$row['message_id'], 0, 255),
+            ':source' => $row['source'],
+            ':feedback_type' => $row['feedback_type'],
+            ':logged_at' => $row['logged_at'],
         ]);
         return $stmt->rowCount();
     }
@@ -126,8 +166,9 @@ final class DeliveryIngester
     public static function page(PDO $pdo, int $afterId, int $limit): array
     {
         $limit = max(1, min(1000, $limit));
-        $stmt = $pdo->prepare('SELECT `id`, `queue_id`, `sasl_username`, `recipient`, `status`, `dsn`, `response`,
-            `logged_at` FROM `mta_relay_deliveries` WHERE `id` > :after ORDER BY `id` ASC LIMIT ' . $limit);
+        $stmt = $pdo->prepare('SELECT `id`, `queue_id`, `sasl_username`, `recipient`, `status`, `dsn`, `relay`,
+            `response`, `message_id`, `source`, `feedback_type`, `logged_at` FROM `mta_relay_deliveries`
+            WHERE `id` > :after ORDER BY `id` ASC LIMIT ' . $limit);
         $stmt->execute([':after' => max(0, $afterId)]);
         $rows = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
