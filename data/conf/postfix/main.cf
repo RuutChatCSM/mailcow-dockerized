@@ -89,6 +89,8 @@ relay_recipient_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_relay_recipient_m
 # Convert relay: bounces for relayed mail come back to bounce@<bounce domain> (see mta_relay_return_paths)
 sender_canonical_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_mta_return_path.cf
 sender_canonical_classes = envelope_sender
+# Convert relay suppression policy: a spawned process serves many requests, so let it live
+mta-relay-policy_time_limit = 3600s
 sender_dependent_default_transport_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_sender_dependent_default_transport_maps.cf
 smtp_tls_CAfile = /etc/ssl/certs/ca-certificates.crt
 smtp_tls_cert_file = /etc/ssl/mail/cert.pem
@@ -191,5 +193,3 @@ lmtp_destination_recipient_limit=1
 
 # DO NOT EDIT ANYTHING BELOW #
 # Overrides #
-# Convert relay suppression policy: a spawned process serves many requests, so let it live
-mta-relay-policy_time_limit = 3600s
