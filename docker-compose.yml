@@ -1,5 +1,5 @@
 # Version of the database schema
-x-db-version: &db_version DB_VERSION=17122026_1200
+x-db-version: &db_version DB_VERSION=19122026_1200
 
 services:
 
@@ -201,6 +201,9 @@ services:
         ofelia.job-exec.phpfpm_imapsync_oauth_refresh.schedule: "0 * * * * *"
         ofelia.job-exec.phpfpm_imapsync_oauth_refresh.no-overlap: "true"
         ofelia.job-exec.phpfpm_imapsync_oauth_refresh.command: "/bin/bash -c \"[[ $${MASTER} == y ]] && php /crons/imapsync-oauth-refresh.php || exit 0\""
+        ofelia.job-exec.phpfpm_mta_relay_deliveries.schedule: "0 * * * * *"
+        ofelia.job-exec.phpfpm_mta_relay_deliveries.no-overlap: "true"
+        ofelia.job-exec.phpfpm_mta_relay_deliveries.command: "/bin/bash -c \"[[ $${MASTER} == y ]] && php /crons/mta-relay-deliveries.php || exit 0\""
       networks:
         mailcow-network:
           aliases:
@@ -348,7 +351,7 @@ services:
             - dovecot
 
     postfix-mailcow:
-      image: ruut/mailcow-postfix:3.10.13-2-ruut1
+      image: ruut/mailcow-postfix:3.10.13-2-ruut2
       build:
         context: ./data/Dockerfiles/postfix
         dockerfile: Dockerfile

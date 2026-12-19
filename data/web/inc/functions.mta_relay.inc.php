@@ -71,3 +71,14 @@ function mta_relay_suppressions($_action, $_data = null) {
     return false;
   }
 }
+
+function mta_relay_deliveries($_after_id, $_limit) {
+  global $pdo;
+  if ($_SESSION['mailcow_cc_role'] != "admin") {
+    $_SESSION['return'][] = array('type' => 'danger', 'log' => array(__FUNCTION__), 'msg' => 'access_denied');
+    return false;
+  }
+  $after_id = (ctype_digit((string)$_after_id)) ? (int)$_after_id : 0;
+  $limit = (ctype_digit((string)$_limit)) ? (int)$_limit : 500;
+  return \Mailcow\MtaRelay\DeliveryIngester::page($pdo, $after_id, $limit);
+}

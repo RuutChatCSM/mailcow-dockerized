@@ -13503,6 +13503,81 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+  /api/v1/get/mta-relay-deliveries/{after_id}/{limit}:
+    get:
+      summary: Get Mailcow relay delivery results
+      description: >-
+        Returns final delivery results (sent, bounced, expired) of messages
+        submitted by SASL relay logins, one entry per recipient, with `id`
+        greater than `after_id`, oldest first. Used to bill and suppress relay
+        mail; entries are kept for 30 days.
+      operationId: getMtaRelayDeliveries
+      tags:
+        - Routing
+      parameters:
+        - name: after_id
+          in: path
+          required: true
+          description: Return entries with a larger id; 0 for the oldest
+          schema:
+            type: integer
+            minimum: 0
+          example: 0
+        - name: limit
+          in: path
+          required: true
+          description: Maximum number of entries, 1 to 1000
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+          example: 500
+      responses:
+        "200":
+          description: Delivery results, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: integer
+                    queue_id:
+                      type: string
+                    sasl_username:
+                      type: string
+                    recipient:
+                      type: string
+                    status:
+                      type: string
+                      enum:
+                        - sent
+                        - bounced
+                        - expired
+                    dsn:
+                      type: string
+                      nullable: true
+                    response:
+                      type: string
+                      nullable: true
+                    logged_at:
+                      type: string
+                      format: date-time
+              example:
+                - id: 41
+                  queue_id: 4bH9xQ1vVzz4wC5
+                  sasl_username: relay-t-0a1b2c3d4e5f60718293@relay-login.example.net
+                  recipient: customer@example.net
+                  status: sent
+                  dsn: 2.0.0
+                  response: 250 Ok 0100018c
+                  logged_at: "2026-12-19T10:00:00Z"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   /api/v1/get/rsetting/{id}:
     get:
       summary: Get Rspamd settings rules

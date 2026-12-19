@@ -777,6 +777,17 @@ if (isset($_GET['query'])) {
             }
           break;
 
+          case "mta-relay-deliveries":
+            // /api/v1/get/mta-relay-deliveries/{after_id}/{limit}: relay delivery results, oldest first
+            $deliveries = mta_relay_deliveries($object ?? 0, $extra ?? 500);
+            if ($deliveries === false) {
+              http_response_code(403);
+              echo json_encode(array('type' => 'error', 'msg' => 'access_denied'));
+            }
+            else {
+              process_get_return($deliveries, false);
+            }
+          break;
           case "rsetting":
             switch ($object) {
               case "all":

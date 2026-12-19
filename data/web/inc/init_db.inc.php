@@ -187,6 +187,33 @@ function init_db_schema()
         ),
         "attr" => "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC"
       ),
+      "mta_relay_deliveries" => array(
+        "cols" => array(
+          "id" => "BIGINT NOT NULL AUTO_INCREMENT",
+          "queue_id" => "VARCHAR(32) NOT NULL",
+          "sasl_username" => "VARCHAR(255) NOT NULL",
+          "recipient" => "VARCHAR(320) NOT NULL",
+          "status" => "VARCHAR(16) NOT NULL",
+          "dsn" => "VARCHAR(16)",
+          "relay" => "VARCHAR(255)",
+          "response" => "VARCHAR(500)",
+          "logged_at" => "DATETIME NOT NULL",
+          "created" => "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP"
+        ),
+        "keys" => array(
+          "primary" => array(
+            "" => array("id")
+          ),
+          "unique" => array(
+            "queue_recipient_status" => array("queue_id", "recipient", "status")
+          ),
+          "key" => array(
+            "sasl_username" => array("sasl_username"),
+            "logged_at" => array("logged_at")
+          )
+        ),
+        "attr" => "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 ROW_FORMAT=DYNAMIC"
+      ),
       "mta_relay_suppressions" => array(
         "cols" => array(
           "id" => "INT NOT NULL AUTO_INCREMENT",
