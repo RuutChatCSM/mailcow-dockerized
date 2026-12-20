@@ -255,7 +255,10 @@ function init_db_schema()
             "" => array("id")
           ),
           "unique" => array(
-            "sender_domain" => array("sender_domain"),
+            "sender_domain" => array("sender_domain")
+          ),
+          // Customer domains share one bounce domain, so it is no longer unique
+          "key" => array(
             "bounce_domain" => array("bounce_domain")
           )
         ),

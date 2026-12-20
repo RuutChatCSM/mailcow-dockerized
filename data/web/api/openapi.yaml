@@ -6250,9 +6250,9 @@ paths:
       summary: Delete a Mailcow relay return path
       operationId: deleteMtaRelayReturnPath
       description: >-
-        Deletes the return path of a relay sender domain, given either the
-        sender domain or its bounce domain. Relayed mail from that domain keeps
-        its own envelope sender again.
+        Deletes the return path of a relay sender domain. Given only a bounce
+        domain, deletes every return path using it. Relayed mail from those
+        domains keeps its own envelope sender again.
       requestBody:
         content:
           application/json:
@@ -11987,12 +11987,13 @@ paths:
       summary: Set a Mailcow relay return path
       operationId: setMtaRelayReturnPath
       description: >-
-        Gives a relay sender domain (`items`) its own bounce domain: relayed
-        mail from it leaves with envelope sender `bounce@<bounce_domain>`, and
-        bounce and complaint reports that arrive for the bounce domain are
-        recorded in the relay delivery results. Leave `items` empty for a
-        feedback-loop domain that only receives reports. The bounce domain must
-        not be a Mailcow mail domain.
+        Sets the bounce domain of a relay sender domain (`items`): relayed
+        mail from it leaves with envelope sender
+        `bounce+<id>@<bounce_domain>`, and bounce and complaint reports that
+        arrive for the bounce domain are recorded in the relay delivery
+        results. Many sender domains can share one bounce domain. Leave
+        `items` empty for a feedback-loop domain that only receives reports.
+        The bounce domain must not be a Mailcow mail domain.
       requestBody:
         content:
           application/json:

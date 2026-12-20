@@ -86,9 +86,10 @@ relay_domains = proxy:mysql:/opt/postfix/conf/sql/mysql_virtual_relay_domain_map
   proxy:mysql:/opt/postfix/conf/sql/mysql_mta_bounce_domains.cf
 relay_recipient_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_relay_recipient_maps.cf,
   proxy:mysql:/opt/postfix/conf/sql/mysql_mta_bounce_recipients.cf
-# Convert relay: bounces for relayed mail come back to bounce@<bounce domain> (see mta_relay_return_paths)
-sender_canonical_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_mta_return_path.cf
-sender_canonical_classes = envelope_sender
+# Convert relay: bounces for relayed mail come back to bounce+<id>@<shared bounce domain> (see
+# mta_relay_return_paths). Applied only by smtp_sender_cleanup (authenticated 587/465 submission, see
+# master.cf), so mail arriving on port 25 keeps its own envelope sender.
+mta_relay_return_path_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_mta_return_path.cf
 # Convert relay suppression policy: a spawned process serves many requests, so let it live
 mta-relay-policy_time_limit = 3600s
 sender_dependent_default_transport_maps = proxy:mysql:/opt/postfix/conf/sql/mysql_sender_dependent_default_transport_maps.cf

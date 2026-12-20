@@ -1,5 +1,5 @@
 # Version of the database schema
-x-db-version: &db_version DB_VERSION=19122026_2300
+x-db-version: &db_version DB_VERSION=20122026_1000
 
 services:
 
@@ -351,7 +351,7 @@ services:
             - dovecot
 
     postfix-mailcow:
-      image: ruut/mailcow-postfix:3.10.13-2-ruut3
+      image: ruut/mailcow-postfix:3.10.13-2-ruut4
       build:
         context: ./data/Dockerfiles/postfix
         dockerfile: Dockerfile

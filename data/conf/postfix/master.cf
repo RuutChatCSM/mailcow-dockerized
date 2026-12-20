@@ -112,6 +112,8 @@ maildrop   unix  -       n       n       -       -       pipe flags=DRhu
 # used to anonymize sender IP
 smtp_sender_cleanup unix n - y - 0 cleanup
   -o header_checks=$smtp_header_checks
+  -o sender_canonical_maps=$mta_relay_return_path_maps
+  -o sender_canonical_classes=envelope_sender
 
 # start whitelist_fwd
 127.0.0.1:10027 inet n n n - 0 spawn user=nobody argv=/usr/local/bin/whitelist_forwardinghosts.sh

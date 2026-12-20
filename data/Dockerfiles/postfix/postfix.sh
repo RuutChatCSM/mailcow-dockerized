@@ -254,7 +254,7 @@ user = ${DBUSER}
 password = ${DBPASS}
 hosts = unix:/var/run/mysqld/mysqld.sock
 dbname = ${DBNAME}
-query = SELECT CONCAT('bounce@', bounce_domain) FROM mta_relay_return_paths
+query = SELECT CONCAT('bounce+', id, '@', bounce_domain) FROM mta_relay_return_paths
   WHERE sender_domain = '%d' AND active = '1'
   LIMIT 1
 EOF

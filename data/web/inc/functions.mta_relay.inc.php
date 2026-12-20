@@ -96,9 +96,9 @@ function mta_relay_deliveries($_after_id, $_limit) {
 }
 
 /**
- * Relay return paths: mail from `domain` leaves with envelope sender bounce@`bounce_domain`, and mail that
- * arrives for `bounce_domain` (bounces, and complaints when it is a feedback-loop domain with no sender
- * domain) goes to the mta-relay-feedback pipe.
+ * Relay return paths: mail from `domain` leaves with envelope sender bounce+<row id>@`bounce_domain`, and
+ * mail that arrives for `bounce_domain` (bounces and complaint reports) goes to the mta-relay-feedback pipe.
+ * Customer domains normally share one bounce domain, so they need no DNS of their own for it.
  */
 function mta_relay_return_paths($_action, $_data = null) {
   global $pdo;
@@ -126,10 +126,14 @@ function mta_relay_return_paths($_action, $_data = null) {
 
   try {
     if ($_action === 'delete') {
-      // Either name works: the customer domain or its bounce domain
-      $value = $domain !== '' ? $domain : $bounce_domain;
-      $stmt = $pdo->prepare("DELETE FROM `mta_relay_return_paths` WHERE `sender_domain` = :value OR `bounce_domain` = :value2");
-      $stmt->execute(array(':value' => $value, ':value2' => $value));
+      // A customer domain removes its own row; a bounce domain alone removes every row using it
+      if ($domain !== '') {
+        $stmt = $pdo->prepare("DELETE FROM `mta_relay_return_paths` WHERE `sender_domain` = :value");
+        $stmt->execute(array(':value' => $domain));
+      } else {
+        $stmt = $pdo->prepare("DELETE FROM `mta_relay_return_paths` WHERE `bounce_domain` = :value");
+        $stmt->execute(array(':value' => $bounce_domain));
+      }
       $_SESSION['return'][] = array('type' => 'success', 'log' => array(__FUNCTION__, $_action, $domain ?: $bounce_domain), 'msg' => array('object_modified', htmlspecialchars($domain ?: $bounce_domain)));
       return true;
     }
@@ -145,6 +149,13 @@ function mta_relay_return_paths($_action, $_data = null) {
         $_SESSION['return'][] = array('type' => 'danger', 'log' => array(__FUNCTION__, $_action), 'msg' => array('domain_not_found', htmlspecialchars($domain)));
         return false;
       }
+      // Only relay-only domains: a domain with real mailboxes keeps its users' own envelope senders
+      $stmt = $pdo->prepare("SELECT 1 FROM `mailbox` WHERE `domain` = :domain LIMIT 1");
+      $stmt->execute(array(':domain' => $domain));
+      if ($stmt->fetchColumn()) {
+        $_SESSION['return'][] = array('type' => 'danger', 'log' => array(__FUNCTION__, $_action), 'msg' => array('domain_exists', htmlspecialchars($domain)));
+        return false;
+      }
     }
     // A bounce domain must never be a real mail domain here, or its mail would be swallowed by the pipe
     $stmt = $pdo->prepare("SELECT 1 FROM `domain` WHERE `domain` = :bounce
@@ -155,12 +166,14 @@ function mta_relay_return_paths($_action, $_data = null) {
       return false;
     }
     $active = (isset($_data['active']) && in_array((string)$_data['active'], array('0', 'false'), true)) ? 0 : 1;
+    // Many customer domains share one bounce domain: replace only this sender's row (or the
+    // feedback-loop-only row when no sender domain is given)
     $pdo->beginTransaction();
     if ($domain !== '') {
-      $stmt = $pdo->prepare("DELETE FROM `mta_relay_return_paths` WHERE `sender_domain` = :domain OR `bounce_domain` = :bounce");
-      $stmt->execute(array(':domain' => $domain, ':bounce' => $bounce_domain));
+      $stmt = $pdo->prepare("DELETE FROM `mta_relay_return_paths` WHERE `sender_domain` = :domain");
+      $stmt->execute(array(':domain' => $domain));
     } else {
-      $stmt = $pdo->prepare("DELETE FROM `mta_relay_return_paths` WHERE `bounce_domain` = :bounce");
+      $stmt = $pdo->prepare("DELETE FROM `mta_relay_return_paths` WHERE `bounce_domain` = :bounce AND `sender_domain` IS NULL");
       $stmt->execute(array(':bounce' => $bounce_domain));
     }
     $stmt = $pdo->prepare("INSERT INTO `mta_relay_return_paths` (`sender_domain`, `bounce_domain`, `active`)
